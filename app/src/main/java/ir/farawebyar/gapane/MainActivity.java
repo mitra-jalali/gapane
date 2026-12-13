@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
 
                     if(items==null){
                         Object rawItems = result.opt("items");
-                    
+                        body.addView(t("پاسخ کامل: " + result.toString(), 12, false));
                         body.addView(Ui.label(this,
                             "نوع داده items: " +
                             (rawItems == null ? "null" : rawItems.getClass().getSimpleName()),
