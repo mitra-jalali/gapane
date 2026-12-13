@@ -117,6 +117,9 @@ public class MainActivity extends Activity {
         io.execute(()->{
             try{
                 JSONObject result=api.request(site.base,site.username,site.password,"GET","/wp-json/gapane/v1/conversations?page=1&per_page=50"+(archived?"&archived=1":""),null);
+                android.util.Log.d("GAPANE_API", "RAW JSON = " + result.toString());
+                android.util.Log.d("GAPANE_API", "ITEMS = " + result.opt("items"));
+                android.util.Log.d("GAPANE_API", "KEYS = " + keys(result));
                 JSONArray items=result.optJSONArray("items");
                 runOnUiThread(()->{
                     if(active!=site)return;
