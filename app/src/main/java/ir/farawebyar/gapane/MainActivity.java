@@ -11,6 +11,13 @@ import ir.farawebyar.gapane.data.api.ApiClient;
 import ir.farawebyar.gapane.data.model.Site;
 import ir.farawebyar.gapane.security.SecureStorage;
 import ir.farawebyar.gapane.ui.components.Ui;
+import android.content.Intent;
+import android.net.Uri;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
 public class MainActivity extends Activity {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -20,6 +27,10 @@ public class MainActivity extends Activity {
     private Site active;
     private LinearLayout root, body;
     private int screenToken=0;
+    private static final int REQUEST_PICK_FILE = 2001;
+    private int pendingConversationId;
+    private String pendingConversationName;
+    private Site pendingUploadSite;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -174,43 +185,319 @@ public class MainActivity extends Activity {
         });
     }
     private String keys(JSONObject o){java.util.Iterator<String> it=o.keys();StringBuilder b=new StringBuilder();while(it.hasNext()){if(b.length()>0)b.append(", ");b.append(it.next());}return b.toString();}
-    private void openConversation(int id,String name){
-        if(active==null)return; final Site site=active;
-        shell("گفتگو با "+name,true);body.addView(Ui.label(this,"در حال دریافت پیام‌ها…",14,Ui.MUTED,false));
-        io.execute(()->{
-            try{
-                JSONObject data=api.request(site.base,site.username,site.password,"GET","/wp-json/gapane/v1/conversations/"+id+"/messages",null);
-                JSONArray msgs=data.optJSONArray("messages");
-                runOnUiThread(()->{
-                    if(active!=site)return;body.removeAllViews();
-                    if(msgs==null){body.addView(t("پاسخ سرور شامل فهرست پیام‌ها نیست.",15,true));return;}
-                    for(int i=0;i<msgs.length();i++){
-                        JSONObject m=msgs.optJSONObject(i);if(m==null)continue;
-                        boolean admin=m.optString("sender").equals("admin");
-                        LinearLayout bubble=Ui.card(this);
-                        bubble.setBackground(Ui.bg(admin?0xFFE0F4FA:Color.WHITE,18));
-                        TextView who=Ui.label(this,admin?"شما":"بازدیدکننده",12,admin?Ui.BLUE:Ui.MUTED,true);bubble.addView(who);
-                        bubble.addView(t(m.optString("message"),15,false));
-                        bubble.addView(Ui.label(this,m.optString("created_at",""),10,Ui.MUTED,false));
-                        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,0,0,10);body.addView(bubble,lp);
+    
+private void openConversation(int id, String name) {
+    if (active == null) return;
+
+    final Site site = active;
+
+    shell("گفتگو با " + name, true);
+    body.addView(Ui.label(
+        this, "در حال دریافت پیام‌ها…", 14, Ui.MUTED, false
+    ));
+
+    io.execute(() -> {
+        try {
+            JSONObject data = api.request(
+                site.base,
+                site.username,
+                site.password,
+                "GET",
+                "/wp-json/gapane/v1/conversations/" + id + "/messages",
+                null
+            );
+
+            JSONArray msgs = data.optJSONArray("messages");
+
+            runOnUiThread(() -> {
+                if (active != site) return;
+
+                body.removeAllViews();
+
+                if (msgs == null) {
+                    body.addView(t("فهرست پیام‌ها دریافت نشد.", 15, true));
+                    return;
+                }
+
+                for (int i = 0; i < msgs.length(); i++) {
+                    JSONObject m = msgs.optJSONObject(i);
+                    if (m == null) continue;
+
+                    boolean admin = m.optString("sender").equals("admin");
+
+                    LinearLayout bubble = Ui.card(this);
+                    bubble.setBackground(Ui.bg(
+                        admin ? 0xFFE0F4FA : Color.WHITE, 18
+                    ));
+
+                    bubble.addView(Ui.label(
+                        this,
+                        admin ? "شما" : "بازدیدکننده",
+                        12,
+                        admin ? Ui.BLUE : Ui.MUTED,
+                        true
+                    ));
+
+                    String message = m.optString("message", "");
+                    if (!message.isEmpty()) {
+                        bubble.addView(t(message, 15, false));
                     }
-                    EditText reply=new EditText(this);reply.setHint("پاسخ خود را بنویسید…");reply.setMinLines(2);reply.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);reply.setBackground(Ui.bg(Color.WHITE,16));body.addView(reply);
-                    Button send=Ui.button(this,"ارسال پاسخ");send.setTextColor(Color.WHITE);send.setBackground(Ui.bg(Ui.BLUE,16));body.addView(send);
-                    send.setOnClickListener(v->{
-                        String msg=reply.getText().toString().trim();if(msg.isEmpty())return;
-                        send.setEnabled(false);io.execute(()->{
-                            try{JSONObject p=new JSONObject();p.put("message",msg);api.request(site.base,site.username,site.password,"POST","/wp-json/gapane/v1/conversations/"+id+"/reply",p);
-                                runOnUiThread(()->{toast("پاسخ ارسال شد");openConversation(id,name);});
-                            }catch(Exception e){runOnUiThread(()->{send.setEnabled(true);toast("ارسال ناموفق: "+e.getMessage());});}
+
+                    String attachmentUrl = m.optString("attachment_url", "");
+                    String attachmentName = m.optString("attachment_name", "فایل پیوست");
+                    String attachmentMime = m.optString("attachment_mime", "");
+
+                    if (!attachmentUrl.isEmpty()) {
+                        Button attachment = Ui.button(
+                            this, "📎 " + attachmentName + "  |  باز کردن"
+                        );
+
+                        attachment.setOnClickListener(v -> {
+                            try {
+                                Intent intent = new Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(attachmentUrl)
+                                );
+
+                                if (!attachmentMime.isEmpty()) {
+                                    intent.setDataAndType(
+                                        Uri.parse(attachmentUrl),
+                                        attachmentMime
+                                    );
+                                }
+
+                                startActivity(intent);
+
+                            } catch (Exception e) {
+                                toast("باز کردن فایل ممکن نیست.");
+                            }
                         });
+
+                        bubble.addView(attachment);
+                    }
+
+                    bubble.addView(Ui.label(
+                        this,
+                        m.optString("created_at", ""),
+                        10,
+                        Ui.MUTED,
+                        false
+                    ));
+
+                    LinearLayout.LayoutParams lp =
+                        new LinearLayout.LayoutParams(-1, -2);
+
+                    lp.setMargins(0, 0, 0, 10);
+                    body.addView(bubble, lp);
+                }
+
+                EditText reply = new EditText(this);
+                reply.setHint("پاسخ خود را بنویسید…");
+                reply.setMinLines(2);
+                reply.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                reply.setBackground(Ui.bg(Color.WHITE, 16));
+                body.addView(reply);
+
+                Button send = Ui.button(this, "ارسال پاسخ");
+                send.setTextColor(Color.WHITE);
+                send.setBackground(Ui.bg(Ui.BLUE, 16));
+                body.addView(send);
+
+                send.setOnClickListener(v -> {
+                    String msg = reply.getText().toString().trim();
+                    if (msg.isEmpty()) return;
+
+                    send.setEnabled(false);
+
+                    io.execute(() -> {
+                        try {
+                            JSONObject p = new JSONObject();
+                            p.put("message", msg);
+
+                            api.request(
+                                site.base,
+                                site.username,
+                                site.password,
+                                "POST",
+                                "/wp-json/gapane/v1/conversations/" + id + "/reply",
+                                p
+                            );
+
+                            runOnUiThread(() -> {
+                                toast("پاسخ ارسال شد");
+                                openConversation(id, name);
+                            });
+
+                        } catch (Exception e) {
+                            runOnUiThread(() -> {
+                                send.setEnabled(true);
+                                toast("ارسال ناموفق: " + e.getMessage());
+                            });
+                        }
                     });
-                    Button close=Ui.button(this,"بستن گفتگو");close.setOnClickListener(v->setStatus(id,"closed"));body.addView(close);
-                    Button reopen=Ui.button(this,"بازگشایی گفتگو");reopen.setOnClickListener(v->setStatus(id,"open"));body.addView(reopen);
-                    Button archive=Ui.button(this,"بایگانی گفتگو");archive.setOnClickListener(v->archive(id));body.addView(archive);
                 });
-            }catch(Exception e){runOnUiThread(()->{body.removeAllViews();body.addView(Ui.label(this,"خطا در دریافت پیام‌ها: "+e.getMessage(),14,Color.RED,false));});}
-        });
+
+                Button pickFile = Ui.button(
+                    this, "📎 انتخاب و ارسال فایل"
+                );
+
+                pickFile.setTextColor(Color.WHITE);
+                pickFile.setBackground(Ui.bg(Ui.TEAL, 16));
+
+                pickFile.setOnClickListener(v -> {
+                    pendingConversationId = id;
+                    pendingConversationName = name;
+                    pendingUploadSite = site;
+
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+
+                    startActivityForResult(intent, REQUEST_PICK_FILE);
+                });
+
+                body.addView(pickFile);
+
+                Button close = Ui.button(this, "بستن گفتگو");
+                close.setOnClickListener(v -> setStatus(id, "closed"));
+                body.addView(close);
+
+                Button reopen = Ui.button(this, "بازگشایی گفتگو");
+                reopen.setOnClickListener(v -> setStatus(id, "open"));
+                body.addView(reopen);
+
+                Button archive = Ui.button(this, "بایگانی گفتگو");
+                archive.setOnClickListener(v -> archive(id));
+                body.addView(archive);
+            });
+
+        } catch (Exception e) {
+            runOnUiThread(() -> {
+                body.removeAllViews();
+                body.addView(Ui.label(
+                    this,
+                    "خطا در دریافت پیام‌ها: " + e.getMessage(),
+                    14,
+                    Color.RED,
+                    false
+                ));
+            });
+        }
+    });
+}
+
+@Override
+protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+
+    if (requestCode != REQUEST_PICK_FILE || resultCode != RESULT_OK || data == null) {
+        return;
     }
+
+    Uri uri = data.getData();
+    if (uri == null || pendingUploadSite == null) return;
+
+    final Site site = pendingUploadSite;
+    final int conversationId = pendingConversationId;
+    final String conversationName = pendingConversationName;
+
+    toast("در حال آماده‌سازی فایل…");
+
+    io.execute(() -> {
+        File tempFile = null;
+
+        try {
+            String fileName = getFileName(uri);
+            String mimeType = getContentResolver().getType(uri);
+
+            if (mimeType == null || mimeType.isEmpty()) {
+                mimeType = "application/octet-stream";
+            }
+
+            String suffix = ".tmp";
+            int dot = fileName.lastIndexOf(".");
+            if (dot >= 0 && dot < fileName.length() - 1) {
+                suffix = fileName.substring(dot);
+                if (suffix.length() > 10) suffix = ".tmp";
+            }
+
+            tempFile = File.createTempFile("gapane_upload_", suffix, getCacheDir());
+
+            try (
+                InputStream input = getContentResolver().openInputStream(uri);
+                FileOutputStream output = new FileOutputStream(tempFile)
+            ) {
+                if (input == null) {
+                    throw new Exception("خواندن فایل امکان‌پذیر نیست.");
+                }
+
+                byte[] buffer = new byte[8192];
+                int count;
+                long total = 0;
+
+                while ((count = input.read(buffer)) != -1) {
+                    total += count;
+
+                    if (total > 10L * 1024 * 1024) {
+                        throw new Exception("حجم فایل نباید بیشتر از ۱۰ مگابایت باشد.");
+                    }
+
+                    output.write(buffer, 0, count);
+                }
+            }
+
+            String path = "/wp-json/gapane/v1/conversations/"
+                + conversationId + "/upload";
+
+            api.uploadFile(
+                site.base,
+                site.username,
+                site.password,
+                path,
+                tempFile,
+                mimeType,
+                ""
+            );
+
+            runOnUiThread(() -> {
+                if (active == site) {
+                    toast("فایل با موفقیت ارسال شد.");
+                    openConversation(conversationId, conversationName);
+                }
+            });
+
+        } catch (Exception e) {
+            String error = e.getMessage();
+            runOnUiThread(() -> toast("ارسال فایل ناموفق: " + error));
+
+        } finally {
+            if (tempFile != null && tempFile.exists()) {
+                tempFile.delete();
+            }
+        }
+    });
+}
+
+private String getFileName(Uri uri) {
+    String result = "attachment";
+
+    try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+        if (cursor != null && cursor.moveToFirst()) {
+            int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+
+            if (index >= 0) {
+                String name = cursor.getString(index);
+                if (name != null && !name.trim().isEmpty()) {
+                    result = name;
+                }
+            }
+        }
+    } catch (Exception ignored) {
+    }
+
+    return result;
+}
+
     private void setStatus(int id,String status){
         Site site=active;if(site==null)return;
         io.execute(()->{try{JSONObject p=new JSONObject();p.put("status",status);api.request(site.base,site.username,site.password,"POST","/wp-json/gapane/v1/conversations/"+id+"/status",p);
