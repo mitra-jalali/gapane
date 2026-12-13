@@ -121,14 +121,17 @@ public class MainActivity extends Activity {
                 android.util.Log.d("GAPANE_API", "ITEMS = " + result.opt("items"));
                 android.util.Log.d("GAPANE_API", "KEYS = " + keys(result));
                 Object raw = result.opt("items");
-
-                JSONArray items = null;
+                
+                final JSONArray items;
                 
                 if (raw instanceof JSONArray) {
                     items = (JSONArray) raw;
                 } else if (raw instanceof JSONObject) {
                     items = ((JSONObject) raw).optJSONArray("items");
+                } else {
+                    items = null;
                 }
+                
                 runOnUiThread(()->{
                     if(active!=site)return;
                     body.removeAllViews(); body.addView(refresh);
