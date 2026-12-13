@@ -121,10 +121,24 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(active!=site)return;
                     body.removeAllViews(); body.addView(refresh);
+
                     if(items==null){
-                        body.addView(Ui.label(this,"ساختار پاسخ سرور قابل شناسایی نیست. کلید items در پاسخ وجود ندارد.",15,Color.rgb(180,75,60),true));
-                        body.addView(t("کلیدهای دریافتی: "+keys(result),12,false)); return;
+                        Object rawItems = result.opt("items");
+                    
+                        body.addView(Ui.label(this,
+                            "نوع داده items: " +
+                            (rawItems == null ? "null" : rawItems.getClass().getSimpleName()),
+                            15, Color.rgb(180,75,60), true));
+                    
+                        body.addView(t(
+                            "مقدار items: " +
+                            (rawItems == null ? "null" : rawItems.toString()),
+                            12, false));
+                    
+                        body.addView(t("کلیدهای دریافتی: "+keys(result),12,false));
+                        return;
                     }
+
                     if(items.length()==0){body.addView(t(archived?"گفتگوی بایگانی‌شده‌ای وجود ندارد.":"گفتگویی در این فهرست وجود ندارد.",16,false));return;}
                     for(int i=0;i<items.length();i++){
                         JSONObject c=items.optJSONObject(i);if(c==null)continue;
