@@ -18,8 +18,12 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import android.media.MediaRecorder;
+import android.content.pm.PackageManager;
+import android.Manifest;
 
 public class MainActivity extends Activity {
+    
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final ApiClient api=new ApiClient();
     private SecureStorage storage;
@@ -31,6 +35,11 @@ public class MainActivity extends Activity {
     private int pendingConversationId;
     private String pendingConversationName;
     private Site pendingUploadSite;
+    private static final int REQUEST_MIC_PERMISSION = 3001;
+    private MediaRecorder mediaRecorder;
+    private File voiceFile;
+    private boolean isRecording = false;
+    private Button voiceButton;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
