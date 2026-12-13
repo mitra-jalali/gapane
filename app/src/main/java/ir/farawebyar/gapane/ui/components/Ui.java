@@ -50,7 +50,7 @@ public class Ui {
         b.setText(value);
         b.setAllCaps(false);
         b.setTextSize(14);
-        b.setTypeface(AppFont.bold(c));
+        b.setTypeface(AppFont.bold(c), Typeface.NORMAL);
         return b;
     }
 
